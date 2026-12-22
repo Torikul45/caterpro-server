@@ -1,4 +1,3 @@
-
 const express = require("express");
 const { ObjectId } = require("mongodb");
 const { getDB } = require("../config/db");
@@ -108,6 +107,7 @@ router.post("/", verifyToken, verifyCustomer, async (req, res) => {
 });
 
 // Get booking requests for manager
+// Get booking requests for manager
 router.get(
   "/manager/requests",
   verifyToken,
@@ -130,22 +130,43 @@ router.get(
       const userMap = new Map();
 
       users.forEach((user) => {
-        if (user.id) {
-          userMap.set(String(user.id), user);
-        }
-
-        if (user._id) {
-          userMap.set(String(user._id), user);
-        }
+        if (user.id) userMap.set(String(user.id), user);
+        if (user._id) userMap.set(String(user._id), user);
       });
+
+      const packageIds = bookings
+        .map((booking) => booking.packageId)
+        .filter((id) => id instanceof ObjectId);
+
+      const packages = await db
+        .collection("packages")
+        .find({ _id: { $in: packageIds } })
+        .toArray();
+
+      const packageMap = new Map(
+        packages.map((item) => [String(item._id), item]),
+      );
 
       const enrichedBookings = bookings.map((booking) => {
         const customer = userMap.get(String(booking.customerId));
+        const selectedPackage = packageMap.get(String(booking.packageId));
 
         return {
           ...booking,
           customerName: customer?.name || "Unknown",
           customerEmail: customer?.email || "",
+          packageDetails: selectedPackage
+            ? {
+                name: selectedPackage.name,
+                description: selectedPackage.description,
+                image: selectedPackage.image,
+                category: selectedPackage.category,
+                pricePerPerson: selectedPackage.pricePerPerson,
+                minimumGuests: selectedPackage.minimumGuests,
+                menu: selectedPackage.menu || [],
+                additionalInfo: selectedPackage.additionalInfo || "",
+              }
+            : null,
         };
       });
 
@@ -1238,6 +1259,185 @@ router.get(
       });
     }
   },
+);
+// Customer reports an issue with their booking
+router.post(
+  "/:id/report-issue",
+  verifyToken,
+  verifyCustomer,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { issue } = req.body;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking ID",
+        });
+      }
+
+      if (typeof issue !== "string" || !issue.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Please describe the issue",
+        });
+      }
+
+      if (issue.trim().length > 1000) {
+        return res.status(400).json({
+          success: false,
+          message: "Issue description cannot exceed 1000 characters",
+        });
+      }
+
+      const db = getDB();
+
+      const result = await db.collection("bookings").updateOne(
+        {
+          _id: new ObjectId(id),
+          customerId: req.user.id,
+          reportedIssue: { $exists: false },
+        },
+        {
+          $set: {
+            reportedIssue: issue.trim(),
+            reportedAt: new Date(),
+            issueResolved: false,
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found or an issue has already been reported",
+        });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Your issue has been reported successfully",
+      });
+    } catch (error) {
+      console.error("Report Booking Issue Error:", error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to report booking issue",
+      });
+    }
+  }
+);
+// Admin marks a reported booking issue as resolved
+router.patch(
+  "/admin/:id/resolve-issue",
+  verifyToken,
+  verifyAdmin,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking ID",
+        });
+      }
+
+      const db = getDB();
+
+      const result = await db.collection("bookings").updateOne(
+        {
+          _id: new ObjectId(id),
+          reportedIssue: { $exists: true },
+          issueResolved: false,
+        },
+        {
+          $set: {
+            issueResolved: true,
+            issueResolvedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Unresolved booking issue not found",
+        });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Booking issue marked as resolved",
+      });
+    } catch (error) {
+      console.error("Resolve Booking Issue Error:", error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to resolve booking issue",
+      });
+    }
+  }
+);
+
+// Admin cancels an inappropriate or fraudulent booking
+router.patch(
+  "/admin/:id/cancel",
+  verifyToken,
+  verifyAdmin,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking ID",
+        });
+      }
+
+      const db = getDB();
+
+      const result = await db.collection("bookings").updateOne(
+        {
+          _id: new ObjectId(id),
+          paymentStatus: { $ne: "Paid" },
+          status: {
+            $nin: ["Completed", "Cancelled", "Rejected"],
+          },
+        },
+        {
+          $set: {
+            status: "Cancelled",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Booking cannot be cancelled",
+        });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Booking cancelled successfully",
+      });
+    } catch (error) {
+      console.error("Admin Cancel Booking Error:", error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to cancel booking",
+      });
+    }
+  }
 );
 
 module.exports = router;
