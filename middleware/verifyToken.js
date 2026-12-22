@@ -1,14 +1,19 @@
 
-const { createRemoteJWKSet, jwtVerify } = require("jose");
 const { ObjectId } = require("mongodb");
 const { getDB } = require("../config/db");
 
-const JWKS = createRemoteJWKSet(
-  new URL(`${process.env.BETTER_AUTH_URL}/api/auth/jwks`)
-);
+let JWKS;
 
 const verifyToken = async (req, res, next) => {
   try {
+    const { createRemoteJWKSet, jwtVerify } = await import("jose");
+
+    if (!JWKS) {
+      JWKS = createRemoteJWKSet(
+        new URL(`${process.env.BETTER_AUTH_URL}/api/auth/jwks`)
+      );
+    }
+
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
