@@ -4,7 +4,6 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { connectDB } = require("./config/db");
-const { createAuth } = require("./lib/auth");
 
 const packagesRoutes = require("./routes/packages");
 const categoriesRoutes = require("./routes/categories");
@@ -27,11 +26,6 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
-
-    const auth = await createAuth();
-    const { toNodeHandler } = await import("better-auth/node");
-
-    app.all("/api/auth/*splat", toNodeHandler(auth));
 
     // Stripe Webhook must receive the raw request body
     app.post(
