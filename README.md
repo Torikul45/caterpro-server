@@ -5,9 +5,7 @@ This repository contains the backend API for CaterPro, a catering service manage
 
 ## Backend Features
 
-- Better Auth authentication with MongoDB.
-- Google OAuth authentication.
-- JWT verification using JWKS.
+- JWT verification using the Client application's Better Auth JWKS endpoint.
 - Role-based authorization for Customer, Manager, and Admin.
 - Catering package CRUD operations.
 - Package approval and rejection.
@@ -27,7 +25,6 @@ This repository contains the backend API for CaterPro, a catering service manage
 - Node.js
 - Express.js
 - MongoDB
-- Better Auth
 - Stripe
 - Google Gemini API
 - CORS
@@ -56,16 +53,11 @@ PORT=
 CLIENT_URL=
 MONGODB_URI=
 
-BETTER_AUTH_URL=
-BETTER_AUTH_SECRET=
-
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 
 GEMINI_API_KEY=
 
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
 ```
 
 Configure the actual credentials locally. Never commit `.env` or secret credentials to Git.
@@ -100,9 +92,9 @@ The backend runs on the port configured in the `.env` file.
 
 ## Authentication and Authorization
 
-Better Auth handles authentication using MongoDB.
+Authentication is handled by Better Auth in the Next.js client application.
 
-The backend verifies JWT tokens using Better Auth JWKS and checks the user's role before allowing protected operations.
+The backend verifies JWT tokens using the Client application's Better Auth JWKS endpoint and checks the user's role before allowing protected operations.
 
 Available roles:
 
@@ -156,6 +148,9 @@ MongoDB aggregation pipelines provide dashboard statistics, including:
 ```text
 caterpro-server/
 ├── config/
+│   └── db.js
+├── lib/
+│   └── auth.js              # Legacy authentication backup
 ├── middleware/
 │   ├── verifyToken.js
 │   ├── verifyAdmin.js
@@ -174,6 +169,8 @@ caterpro-server/
 └── package.json
 ```
 
+Note: `lib/auth.js` is retained as a legacy backup and is not used by the current authentication flow.
+
 ## Available Scripts
 
 | Command | Description |
@@ -189,7 +186,7 @@ caterpro-server/
 
 **Database:** MongoDB
 
-**Authentication:** Better Auth
+**Authentication:** Better Auth on the Next.js client; JWT verification on the backend
 
 **Payment Gateway:** Stripe
 
@@ -197,4 +194,4 @@ caterpro-server/
 
 **Frontend:** Next.js
 
-**Live API URL:** To be added after deployment.
+**Live API URL:** https://caterpro-server-swart.vercel.app

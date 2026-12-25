@@ -416,6 +416,212 @@ router.get("/admin/all", verifyToken, verifyAdmin, async (req, res) => {
   }
 });
 
+
+// Update package information by admin
+router.patch("/admin/:id", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      description,
+      category,
+      image,
+      pricePerPerson,
+      minimumGuests,
+      menu,
+      additionalInfo,
+    } = req.body;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid package ID",
+      });
+    }
+
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      typeof description !== "string" ||
+      !description.trim() ||
+      typeof category !== "string" ||
+      !category.trim() ||
+      typeof additionalInfo !== "string" ||
+      !Number.isFinite(Number(pricePerPerson)) ||
+      Number(pricePerPerson) <= 0 ||
+      !Number.isInteger(Number(minimumGuests)) ||
+      Number(minimumGuests) <= 0 ||
+      typeof image !== "string" ||
+      !Array.isArray(menu) ||
+      menu.length === 0 ||
+      menu.some(
+        (item) =>
+          !item ||
+          typeof item.name !== "string" ||
+          !item.name.trim() ||
+          typeof item.description !== "string" ||
+          !item.description.trim() ||
+          typeof item.category !== "string" ||
+          !item.category.trim() ||
+          (item.image !== undefined && typeof item.image !== "string")
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid package information",
+      });
+    }
+
+    const updatedMenu = menu.map((item) => ({
+      name: item.name.trim(),
+      description: item.description.trim(),
+      category: item.category.trim(),
+      image: (item.image || "").trim(),
+    }));
+
+    const db = getDB();
+
+    const result = await db.collection("packages").updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          name: name.trim(),
+          description: description.trim(),
+          category: category.trim(),
+          image: image.trim(),
+          pricePerPerson: Number(pricePerPerson),
+          minimumGuests: Number(minimumGuests),
+          menu: updatedMenu,
+          additionalInfo: additionalInfo.trim(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Package updated successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to update package",
+    });
+  }
+});
+
+// Update package visibility by admin
+router.patch(
+  "/admin/:id/visibility",
+  verifyToken,
+  verifyAdmin,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { isActive } = req.body;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid package ID",
+        });
+      }
+
+      if (typeof isActive !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message: "Visibility must be true or false",
+        });
+      }
+
+      const db = getDB();
+
+      const result = await db.collection("packages").updateOne(
+        { _id: new ObjectId(id) },
+        {
+          $set: {
+            isActive,
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Package not found",
+        });
+      }
+
+      res.status(200).json({
+        success: true,
+        message: `Package ${isActive ? "activated" : "deactivated"} successfully`,
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        message: "Failed to update package visibility",
+      });
+    }
+  }
+);
+
+// Delete package by admin
+router.delete("/admin/:id", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid package ID",
+      });
+    }
+
+    const db = getDB();
+
+    const existingBooking = await db.collection("bookings").findOne({
+      packageId: new ObjectId(id),
+    });
+
+    if (existingBooking) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This package cannot be deleted because it has existing bookings.",
+      });
+    }
+
+    const result = await db.collection("packages").deleteOne({
+      _id: new ObjectId(id),
+    });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Package deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete package",
+    });
+  }
+});
+
 // Approve or reject a package
 router.patch(
   "/admin/:id/approval",
